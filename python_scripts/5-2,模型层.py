@@ -1,0 +1,718 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+文件名: 5-2,模型层.py
+描述: PyTorch教程 - 模型层
+     本文件从Jupyter Notebook转换而来，包含相关示例代码和说明
+作者: 从Jupyter Notebook转换
+日期: 2026-01-20
+"""
+
+# Converted from Jupyter Notebook: 5-2,模型层.ipynb
+
+
+# ==================================================
+# CELL 0: Markdown
+# # 5-2,模型层layers
+# 
+# 深度学习模型一般由各种模型层组合而成。
+# 
+# torch.nn中内置了非常丰富的各种模型层。它们都属于nn.Module的子类，具备参数管理功能。
+# 
+# 例如：
+# 
+# * nn.Linear, nn.Flatten, nn.Dropout, nn.BatchNorm2d, nn.Embedding
+# 
+# * nn.Conv2d,nn.AvgPool2d,nn.Conv1d,nn.ConvTranspose2d
+# 
+# * nn.GRU,nn.LSTM
+# 
+# * nn.Transformer
+# 
+# 如果这些内置模型层不能够满足需求，我们也可以通过继承nn.Module基类构建自定义的模型层。
+# 
+# 实际上，pytorch不区分模型和模型层，都是通过继承nn.Module进行构建。
+# 
+# 因此，我们只要继承nn.Module基类并实现forward方法即可自定义模型层。
+# ==================================================
+
+# ==================================================
+# CELL 2: Markdown
+# ## 一，基础层
+# ==================================================
+
+# ==================================================
+# CELL 3: Markdown
+# 一些基础的内置模型层简单介绍如下。
+# 
+# * nn.Linear：全连接层。参数个数 = 输入层特征数× 输出层特征数(weight)＋ 输出层特征数(bias)
+# 
+# * nn.Embedding：嵌入层，一种比Onehot更加有效的对离散特征进行编码的方法。一般用于将输入中的单词映射为稠密向量。嵌入层的参数需要学习。
+# 
+# * nn.Flatten：压平层，用于将多维张量样本压成一维张量样本。
+# 
+# * nn.BatchNorm1d：一维批标准化层。通过线性变换将输入批次缩放平移到稳定的均值和标准差。可以增强模型对输入不同分布的适应性，加快模型训练速度，有轻微正则化效果。一般在激活函数之前使用。可以用afine参数设置该层是否含有可以训练的参数。
+# 
+# * nn.BatchNorm2d：二维批标准化层。 常用于CV领域。
+# 
+# * nn.BatchNorm3d：三维批标准化层。
+# 
+# * nn.Dropout：一维随机丢弃层。一种正则化手段。
+# 
+# * nn.Dropout2d：二维随机丢弃层。
+# 
+# * nn.Dropout3d：三维随机丢弃层。
+# 
+# * nn.Threshold：限幅层，当输入大于或小于阈值范围时，截断之。
+# 
+# * nn.ConstantPad2d： 二维常数填充层。对二维张量样本填充常数扩展长度。
+# 
+# * nn.ReplicationPad1d： 一维复制填充层。对一维张量样本通过复制边缘值填充扩展长度。
+# 
+# * nn.ZeroPad2d：二维零值填充层。对二维张量样本在边缘填充0值.
+# 
+# * nn.GroupNorm：组归一化。一种替代批归一化的方法，将通道分成若干组进行归一。不受batch大小限制。
+# 
+# * nn.LayerNorm：层归一化。常用于NLP领域，不受序列长度不一致影响。
+# 
+# * nn.InstanceNorm2d: 样本归一化。一般在图像风格迁移任务中效果较好。
+# 
+# 
+# 
+# 重点说说各种归一化层：
+# 
+# $$y = \frac{x - \mathrm{E}[x]}{ \sqrt{\mathrm{Var}[x] + \epsilon}} * \gamma + \beta$$
+# 
+# 
+# 
+# * 结构化数据的BatchNorm1D归一化 【结构化数据的主要区分度来自每个样本特征在全体样本中的排序，将全部样本的某个特征都进行相同的放大缩小平移操作，样本间的区分度基本保持不变，所以结构化数据可以做BatchNorm，但LayerNorm会打乱全体样本根据某个特征的排序关系，引起区分度下降】
+# 
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5mbd2ill5j20a808z0ta.jpg)
+# 
+# 
+# * 图片数据的各种归一化(一般常用BatchNorm2D)【图片数据的主要区分度来自图片中的纹理结构，所以图片数据的归一化一定要在图片的宽高方向上操作以保持纹理结构，此外在Batch维度上操作还能够引入少许的正则化，对提升精度有进一步的帮助。】
+# 
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5m92dtnd0j20tn07ztab.jpg)
+# 
+# 
+# 
+# 
+# 
+# * 文本数据的LayerNorm归一化 【文本数据的主要区分度来自于词向量(Embedding向量)的方向，所以文本数据的归一化一定要在 特征(通道)维度上操作 以保持 词向量方向不变。此外文本数据还有一个重要的特点是不同样本的序列长度往往不一样，所以不可以在Sequence和Batch维度上做归一化，否则将不可避免地让padding位置对应的向量变成非零向量】
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5m903lv0nj20jc0iawfx.jpg)
+# 
+# 
+# 
+# * 此外，有论文提出了一种可自适应学习的归一化：SwitchableNorm，可应用于各种场景且有一定的效果提升。【SwitchableNorm是将BN、LN、IN结合，赋予权重，让网络自己去学习归一化层应该使用什么方法。】
+# 
+# 参考论文：https://arxiv.org/pdf/1806.10779.pdf
+# 
+# 
+# 
+# 
+# 对BatchNorm需要注意的几点：
+# 
+# (1)BatchNorm放在激活函数前还是激活函数后？
+# 
+# 原始论文认为将BatchNorm放在激活函数前效果较好，后面的研究一般认为将BatchNorm放在激活函数之后更好。
+# 
+# (2)BatchNorm在训练过程和推理过程的逻辑是否一样？
+# 
+# 不一样！训练过程BatchNorm的均值和方差和根据mini-batch中的数据估计的，而推理过程中BatchNorm的均值和方差是用的训练过程中的全体样本估计的。因此预测过程是稳定的，相同的样本不会因为所在批次的差异得到不同的结果，但训练过程中则会受到批次中其他样本的影响所以有正则化效果。
+# 
+# (3)BatchNorm的精度效果与batch_size大小有何关系?
+# 
+# 如果受到GPU内存限制，不得不使用很小的batch_size，训练阶段时使用的mini-batch上的均值和方差的估计和预测阶段时使用的全体样本上的均值和方差的估计差异可能会较大，效果会变差。这时候，可以尝试LayerNorm或者GroupNorm等归一化方法。
+# 
+# ==================================================
+
+# CELL 4: Code
+import torch 
+from torch import nn 
+
+batch_size, channel, height, width = 32, 16, 128, 128
+
+tensor = torch.arange(0,32*16*128*128).view(32,16,128,128).float() 
+
+bn = nn.BatchNorm2d(num_features=channel,affine=False)
+bn_out = bn(tensor)
+
+
+channel_mean = torch.mean(bn_out[:,0,:,:]) 
+channel_std = torch.std(bn_out[:,0,:,:])
+print("channel mean:",channel_mean.item())
+print("channel std:",channel_std.item())
+
+
+
+# CELL 5: Code
+import torch 
+from torch import nn 
+
+batch_size, sequence, features = 32, 100, 2048
+tensor = torch.arange(0,32*100*2048).view(32,100,2048).float() 
+
+ln = nn.LayerNorm(normalized_shape=[features],
+                  elementwise_affine = False)
+
+ln_out = ln(tensor)
+
+token_mean = torch.mean(ln_out[0,0,:]) 
+token_std = torch.std(ln_out[0,0,:])
+print("token_mean:",token_mean.item())
+print("token_mean:",token_std.item())
+
+
+
+# ==================================================
+# CELL 7: Markdown
+# ## 二，卷积网络相关层
+# ==================================================
+
+# ==================================================
+# CELL 8: Markdown
+# 一些与卷积相关的内置层介绍如下
+# 
+# * nn.Conv1d：普通一维卷积，常用于文本。参数个数 = 输入通道数×卷积核尺寸(如3)×卷积核个数 + 卷积核尺寸(如3）
+# 
+# * nn.Conv2d：普通二维卷积，常用于图像。参数个数 = 输入通道数×卷积核尺寸(如3乘3)×卷积核个数 + 卷积核尺寸(如3乘3)。) 通过调整dilation参数大于1，可以变成空洞卷积，增加感受野。 通过调整groups参数不为1，可以变成分组卷积。分组卷积中每个卷积核仅对其对应的一个分组进行操作。 当groups参数数量等于输入通道数时，相当于tensorflow中的二维深度卷积层tf.keras.layers.DepthwiseConv2D。 利用分组卷积和1乘1卷积的组合操作，可以构造相当于Keras中的二维深度可分离卷积层tf.keras.layers.SeparableConv2D。
+# 
+# * nn.Conv3d：普通三维卷积，常用于视频。参数个数 = 输入通道数×卷积核尺寸(如3乘3乘3)×卷积核个数 + 卷积核尺寸(如3乘3乘3) 。
+# 
+# * nn.MaxPool1d: 一维最大池化。
+# 
+# * nn.MaxPool2d：二维最大池化。一种下采样方式。没有需要训练的参数。
+# 
+# * nn.MaxPool3d：三维最大池化。
+# 
+# * nn.AdaptiveMaxPool2d：二维自适应最大池化。无论输入图像的尺寸如何变化，输出的图像尺寸是固定的。
+#   该函数的实现原理，大概是通过输入图像的尺寸和要得到的输出图像的尺寸来反向推算池化算子的padding,stride等参数。
+# 
+# * nn.FractionalMaxPool2d：二维分数最大池化。普通最大池化通常输入尺寸是输出的整数倍。而分数最大池化则可以不必是整数。分数最大池化使用了一些随机采样策略，有一定的正则效果，可以用它来代替普通最大池化和Dropout层。
+# 
+# * nn.AvgPool2d：二维平均池化。
+# 
+# * nn.AdaptiveAvgPool2d：二维自适应平均池化。无论输入的维度如何变化，输出的维度是固定的。
+# 
+# * nn.ConvTranspose2d：二维卷积转置层，俗称反卷积层。并非卷积的逆操作，但在卷积核相同的情况下，当其输入尺寸是卷积操作输出尺寸的情况下，卷积转置的输出尺寸恰好是卷积操作的输入尺寸。在语义分割中可用于上采样。
+# 
+# * nn.Upsample：上采样层，操作效果和池化相反。可以通过mode参数控制上采样策略为"nearest"最邻近策略或"linear"线性插值策略。
+# 
+# * nn.Unfold：滑动窗口提取层。其参数和卷积操作nn.Conv2d相同。实际上，卷积操作可以等价于nn.Unfold和nn.Linear以及nn.Fold的一个组合。
+#   其中nn.Unfold操作可以从输入中提取各个滑动窗口的数值矩阵，并将其压平成一维。利用nn.Linear将nn.Unfold的输出和卷积核做乘法后，再使用
+#   nn.Fold操作将结果转换成输出图片形状。
+# 
+# * nn.Fold：逆滑动窗口提取层。
+# ==================================================
+
+# ==================================================
+# CELL 10: Markdown
+# 重点说说各种常用的卷积层和上采样层：
+# 
+# * 普通卷积【普通卷积的操作分成3个维度，在空间维度(H和W维度)是共享卷积核权重滑窗相乘求和(融合空间信息)，在输入通道维度是每一个通道使用不同的卷积核参数并对输入通道维度求和(融合通道信息)，在输出通道维度操作方式是并行堆叠(多种)，有多少个卷积核就有多少个输出通道】
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5nhe0lsutg20az0aln03.gif)
+# 
+# 
+# 
+# * 空洞卷积【和普通卷积相比，空洞卷积可以在保持较小参数规模的条件下增大感受野，常用于图像分割领域。其缺点是可能产生网格效应，即有些像素被空洞漏过无法利用到，可以通过使用不同膨胀因子的空洞卷积的组合来克服该问题，参考文章：https://developer.orbbec.com.cn/v/blog_detail/892 】
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5nhe0y7x1g20az0al0vu.gif)
+# 
+# 
+# * 分组卷积 【和普通卷积相比，分组卷积将输入通道分成g组，卷积核也分成对应的g组，每个卷积核只在其对应的那组输入通道上做卷积，最后将g组结果堆叠拼接。由于每个卷积核只需要在全部输入通道的1/g个通道上做卷积，参数量降低为普通卷积的1/g。分组卷积要求输入通道和输出通道数都是g的整数倍。参考文章：https://zhuanlan.zhihu.com/p/65377955 】
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5npy1zyalj20ie0erwf8.jpg)
+# 
+# 
+# 
+# * 深度可分离卷积【深度可分离卷积的思想是先用g=m(输入通道数)的分组卷积逐通道作用融合空间信息，再用n(输出通道数)个1乘1卷积融合通道信息。 其参数量为 (m×k×k)+ n×m, 相比普通卷积的参数量 m×n×k×k 显著减小 】
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5npbiuvzvj20uq0e7dge.jpg)
+# 
+# 
+# * 转置卷积 【一般的卷积操作后会让特征图尺寸变小，但转置卷积(也被称为反卷积)可以实现相反的效果，即放大特征图尺寸。对两种方式理解转置卷积，第一种方式是转置卷积是一种特殊的卷积，通过设置合适的padding的大小来恢复特征图尺寸。第二种理解基于卷积运算的矩阵乘法表示方法，转置卷积相当于将卷积核对应的表示矩阵做转置，然后乘上输出特征图压平的一维向量，即可恢复原始输入特征图的大小。
+# 参考文章：https://zhuanlan.zhihu.com/p/115070523】
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5ns98iiamj20v70u075e.jpg)
+# 
+# 
+# 
+# 
+# 
+# 
+# * 上采样层 【除了使用转置卷积进行上采样外，在图像分割领域更多的时候一般是使用双线性插值的方式进行上采样，该方法没有需要学习的参数，通常效果也更好，除了双线性插值之外，还可以使用最邻近插值的方式进行上采样，但使用较少。】
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5nsi5pt4eg20na0co74k.gif)
+# 
+# 
+# 
+# 
+# ==================================================
+
+# CELL 11: Code
+import torch 
+from torch import nn 
+import torch.nn.functional as F 
+
+# 卷积输出尺寸计算公式 o = (i + 2*p -k')//s  + 1 
+# 对空洞卷积 k' = d(k-1) + 1
+# o是输出尺寸，i 是输入尺寸，p是 padding大小， k 是卷积核尺寸， s是stride步长, d是dilation空洞参数
+
+inputs = torch.arange(0,25).view(1,1,5,5).float() # i= 5
+filters = torch.tensor([[[[1.0,1],[1,1]]]]) # k = 2
+
+outputs = F.conv2d(inputs, filters) # o = (5+2*0-2)//1+1 = 4
+outputs_s2 = F.conv2d(inputs, filters, stride=2)  #o = (5+2*0-2)//2+1 = 2
+outputs_p1 = F.conv2d(inputs, filters, padding=1) #o = (5+2*1-2)//1+1 = 6
+outputs_d2 = F.conv2d(inputs,filters, dilation=2) #o = (5+2*0-(2(2-1)+1))//1+1 = 3
+
+print("--inputs--")
+print(inputs)
+print("--filters--")
+print(filters)
+
+print("--outputs--")
+print(outputs,"\n")
+
+print("--outputs(stride=2)--")
+print(outputs_s2,"\n")
+
+print("--outputs(padding=1)--")
+print(outputs_p1,"\n")
+
+print("--outputs(dilation=2)--")
+print(outputs_d2,"\n")
+
+
+
+# CELL 12: Code
+import torch 
+from torch import nn 
+
+features = torch.randn(8,64,128,128)
+print("features.shape:",features.shape)
+print("\n")
+
+#普通卷积
+print("--conv--")
+conv = nn.Conv2d(in_channels=64,out_channels=32,kernel_size=3)
+conv_out = conv(features)
+print("conv_out.shape:",conv_out.shape) 
+print("conv.weight.shape:",conv.weight.shape)
+print("\n")
+
+#分组卷积
+print("--group conv--")
+conv_group = nn.Conv2d(in_channels=64,out_channels=32,kernel_size=3,groups=8)
+group_out = conv_group(features)
+print("group_out.shape:",group_out.shape) 
+print("conv_group.weight.shape:",conv_group.weight.shape)
+print("\n")
+
+#深度可分离卷积
+print("--separable conv--")
+depth_conv = nn.Conv2d(in_channels=64,out_channels=64,kernel_size=3,groups=64)
+oneone_conv = nn.Conv2d(in_channels=64,out_channels=32,kernel_size=1)
+separable_conv = nn.Sequential(depth_conv,oneone_conv)
+separable_out = separable_conv(features)
+print("separable_out.shape:",separable_out.shape) 
+print("depth_conv.weight.shape:",depth_conv.weight.shape)
+print("oneone_conv.weight.shape:",oneone_conv.weight.shape)
+print("\n")
+
+#转置卷积
+print("--conv transpose--")
+conv_t = nn.ConvTranspose2d(in_channels=32,out_channels=64,kernel_size=3)
+features_like = conv_t(conv_out)
+print("features_like.shape:",features_like.shape)
+print("conv_t.weight.shape:",conv_t.weight.shape)
+
+
+
+
+# CELL 13: Code
+import torch 
+from torch import nn 
+
+inputs = torch.arange(1, 5, dtype=torch.float32).view(1, 1, 2, 2)
+print("inputs:")
+print(inputs)
+print("\n")
+
+nearest = nn.Upsample(scale_factor=2, mode='nearest')
+bilinear = nn.Upsample(scale_factor=2,mode="bilinear",align_corners=True)
+
+print("nearest(inputs)：")
+print(nearest(inputs))
+print("\n")
+print("bilinear(inputs)：")
+print(bilinear(inputs)) 
+
+
+# ==================================================
+# CELL 15: Markdown
+# ## 三，循环网络相关层
+# ==================================================
+
+# ==================================================
+# CELL 16: Markdown
+# 
+# 
+# * nn.LSTM：长短记忆循环网络层【支持多层】。最普遍使用的循环网络层。具有携带轨道，遗忘门，更新门，输出门。可以较为有效地缓解梯度消失问题，从而能够适用长期依赖问题。设置bidirectional = True时可以得到双向LSTM。需要注意的时，默认的输入和输出形状是(seq,batch,feature), 如果需要将batch维度放在第0维，则要设置batch_first参数设置为True。
+# 
+# * nn.GRU：门控循环网络层【支持多层】。LSTM的低配版，不具有携带轨道，参数数量少于LSTM，训练速度更快。
+# 
+# * nn.RNN：简单循环网络层【支持多层】。容易存在梯度消失，不能够适用长期依赖问题。一般较少使用。
+# 
+# * nn.LSTMCell：长短记忆循环网络单元。和nn.LSTM在整个序列上迭代相比，它仅在序列上迭代一步。一般较少使用。
+# 
+# * nn.GRUCell：门控循环网络单元。和nn.GRU在整个序列上迭代相比，它仅在序列上迭代一步。一般较少使用。
+# 
+# * nn.RNNCell：简单循环网络单元。和nn.RNN在整个序列上迭代相比，它仅在序列上迭代一步。一般较少使用。
+# ==================================================
+
+# ==================================================
+# CELL 17: Markdown
+# 重点介绍一下LSTM和GRU
+# 
+# 
+# ![](https://tva1.sinaimg.cn/large/e6c9d24egy1h5rzqa54z6j20u00j30u3.jpg)
+# 
+# 一般地，各种RNN序列模型层(RNN,GRU,LSTM等)可以用函数表示如下:
+# 
+# $$h_t = f(h_{t-1},x_t)$$
+# 
+# 这个公式的含义是：t时刻循环神经网络的输出向量$h_t$由t-1时刻的输出向量$h_{t-1}$和t时刻的输入$i_t$变换而来。
+# 
+# ==================================================
+
+# ==================================================
+# CELL 18: Markdown
+# * LSTM 结构解析
+# 
+# 参考文章：《人人都能看懂的LSTM》https://zhuanlan.zhihu.com/p/32085405
+# 
+# LSTM通过引入了三个门来控制信息的传递，分别是遗忘门，输入门 和输出门 。三个门的作用为：
+# 
+# （1）遗忘门: 遗忘门$f_t$控制上一时刻的内部状态  需要遗忘多少信息；
+# 
+# （2）输入门: 输入门$i_t$控制当前时刻的候选状态  有多少信息需要保存；
+# 
+# （3）输出门: 输出门$o_t$控制当前时刻的内部状态  有多少信息需要输出给外部状态  ；
+# 
+# 
+# $$
+# \begin{align}
+# i_{t}=\sigma\left(W_{i} x_{t}+U_{i} h_{t-1}+b_{i}\right) \tag{1} \\
+# f_{t}=\sigma\left(W_{f} x_{t}+U_{f} h_{t-1}+b_{f}\right) \tag{2} \\
+# o_{t}=\sigma\left(W_{o} x_{t}+U_{o} h_{t-1}+b_{o}\right) \tag{3} \\
+# \tilde{c}_{t}=\tanh \left(W_{c} x_{t}+U_{c} h_{t-1}+b_{c}\right) \tag{4} \\
+# c_{t}=f_{t} \odot c_{t-1}+i_{t} \odot \tilde{c}_{t} \tag{5} \\
+# h_{t}=o_{t} \odot \tanh \left(c_{t}\right) \tag{6}
+# \end{align}
+# $$
+# 
+# 
+# 
+# ==================================================
+
+# ==================================================
+# CELL 19: Markdown
+# * GRU 结构解析
+# 
+# 参考文章：《人人都能看懂的GRU》https://zhuanlan.zhihu.com/p/32481747
+# 
+# GRU的结构比LSTM更为简单一些，GRU只有两个门，更新门和重置门  。
+# 
+# （1）更新门：更新门用于控制每一步$h_t$被更新的比例，更新门越大，$h_t$更新幅度越大。
+# 
+# （2）重置门：重置门用于控制更新候选向量$\tilde{h}_{t}$中前一步的状态$h_{t-1}$被重新放入的比例，重置门越大，更新候选向量中$h_{t-1}$被重新放进来的比例越大。
+# 
+# 
+# 
+# 
+# 公式中的小圈表示哈达玛积，也就是两个向量逐位相乘。
+# 
+# 其中(1)式和(2)式计算的是更新门$u_t$和重置门$r_t$，是两个长度和$h_t$相同的向量。
+# 
+# 
+# 注意到(4)式 实际上和ResNet的残差结构是相似的，都是 f(x) = x + g(x) 的形式，可以有效地防止长序列学习反向传播过程中梯度消失问题。
+# 
+# 
+# 
+# $$
+# \begin{align}
+# z_{t}=\sigma\left(W_{z} x_{t}+U_{z} h_{t-1}+b_{z}\right)\tag{1} \\
+# r_{t}=\sigma\left(W_{r} x_{t}+U_{r} h_{t-1}+b_{r}\right) \tag{2}\\
+# \tilde{h}_{t}=\tanh \left(W_{h} x_{t}+U_{h}\left(r_{t} \odot h_{t-1}\right)+b_{h}\right) \tag{3}\\
+# h_{t}= h_{t-1} - z_{t}\odot h_{t-1}  + z_{t} \odot  \tilde{h}_{t} \tag{4}
+# \end{align}
+# $$
+# GRU的参数数量为LSTM的3/4.
+# 
+# ==================================================
+
+# CELL 20: Code
+import torch 
+from torch import nn 
+
+inputs = torch.randn(8,200,64) #batch_size, seq_length, features
+
+gru = nn.GRU(input_size=64,hidden_size=32,num_layers=1,batch_first=True)
+gru_output,gru_hn = gru(inputs)
+print("--GRU--")
+print("gru_output.shape:",gru_output.shape)
+print("gru_hn.shape:",gru_hn.shape)
+print("\n")
+
+
+print("--LSTM--")
+lstm = nn.LSTM(input_size=64,hidden_size=32,num_layers=1,batch_first=True)
+lstm_output,(lstm_hn,lstm_cn) = lstm(inputs)
+print("lstm_output.shape:",lstm_output.shape)
+print("lstm_hn.shape:",lstm_hn.shape)
+print("lstm_cn.shape:",lstm_cn.shape)
+
+
+from torchkeras import summary
+summary(gru,input_data=inputs);
+summary(lstm,input_data=inputs);
+
+
+
+# CELL 21: Code
+9408/12544 
+
+# ==================================================
+# CELL 23: Markdown
+# ## 四，Transformer相关层
+# ==================================================
+
+# ==================================================
+# CELL 24: Markdown
+# * nn.Transformer：Transformer网络结构。Transformer网络结构是替代循环网络的一种结构，解决了循环网络难以并行，难以捕捉长期依赖的缺陷。它是目前NLP任务的主流模型的主要构成部分。
+# 
+# * nn.TransformerEncoder：Transformer编码器结构。由多个 nn.TransformerEncoderLayer编码器层组成。
+# 
+# * nn.TransformerDecoder：Transformer解码器结构。由多个 nn.TransformerDecoderLayer解码器层组成。
+# 
+# * nn.TransformerEncoderLayer：Transformer的编码器层。主要由Multi-Head self-Attention, Feed-Forward前馈网络, LayerNorm归一化层, 以及残差连接层组成。
+# 
+# * nn.TransformerDecoderLayer：Transformer的解码器层。主要由Masked Multi-Head self-Attention, Multi-Head cross-Attention, Feed-Forward前馈网络, LayerNorm归一化层, 以及残差连接层组成。
+# 
+# * nn.MultiheadAttention：多头注意力层。用于在序列方向上融合特征。使用的是Scaled Dot Production Attention，并引入了多个注意力头。
+# 
+# 
+# $$\operatorname{Attention}(Q, K, V)=\operatorname{softmax}\left(\frac{Q K^{T}}{\sqrt{d_{k}}}\right) V$$
+# \begin{aligned}
+# \operatorname{MultiHead}(Q, K, V) &=\operatorname{Concat}\left(\operatorname{head}_{1}, \ldots, \text { head }_{\mathrm{h}}\right) W^{O} \\
+# \text { where }\, head_{i} &=\operatorname{Attention}\left(Q W_{i}^{Q}, K W_{i}^{K}, V W_{i}^{V}\right)
+# \end{aligned}
+# 
+# 
+# ![](./data/5-2-Transformer结构.jpg)
+# 
+# 
+# ==================================================
+
+# ==================================================
+# CELL 25: Markdown
+# 参考阅读材料：
+# 
+# Transformer知乎原理讲解：https://zhuanlan.zhihu.com/p/48508221
+# 
+# Transformer哈佛博客代码讲解：http://nlp.seas.harvard.edu/annotated-transformer/
+# ==================================================
+
+# ==================================================
+# CELL 26: Markdown
+# 主要对Transformer的要点问题做一些梳理：
+# 
+# 
+# 1，Transformer是如何解决长距离依赖的问题的？
+# 
+# Transformer是通过引入Scale-Dot-Product注意力机制来融合序列上不同位置的信息，从而解决长距离依赖问题。以文本数据为例，在循环神经网络LSTM结构中，输入序列上相距很远的两个单词无法直接发生交互，只能通过隐藏层输出或者细胞状态按照时间步骤一个一个向后进行传递。对于两个在序列上相距非常远的单词，中间经过的其它单词让隐藏层输出和细胞状态混入了太多的信息，很难有效地捕捉这种长距离依赖特征。但是在Scale-Dot-Product注意力机制中，序列上的每个单词都会和其它所有单词做一次点积计算注意力得分，这种注意力机制中单词之间的交互是强制的不受距离影响的，所以可以解决长距离依赖问题。
+# 
+# 
+# 2，Transformer在训练和测试阶段可以在时间(序列)维度上进行并行吗？
+# 
+# 在训练阶段，Encoder和Decoder在时间(序列)维度都是并行的，在测试阶段，Encoder在序列维度是并行的，Decoder是串行的。
+# 
+# 首先，Encoder部分在训练阶段和预测阶段都可以并行比较好理解，无论在训练还是预测阶段，它干的事情都是把已知的完整输入编码成memory，在序列维度可以并行。
+# 
+# 对于Decoder部分有些微妙。在预测阶段Decoder肯定是不能并行的，因为Decoder实际上是一个自回归，它前面k-1位置的输出会变成第k位的输入的。前面没有计算完，后面是拿不到输入的，肯定不可以并行。那么训练阶段能否并行呢？虽然训练阶段知道了全部的解码结果，但是训练阶段要和预测阶段一致啊，前面的解码输出不能受到后面解码结果的影响啊。但Transformer通过在Decoder中巧妙地引入Mask技巧，使得在用Attention机制做序列特征融合的时候，每个单词对位于它之后的单词的注意力得分都为0，这样就保证了前面的解码输出不会受到后面解码结果的影响，因此Decoder在训练阶段可以在序列维度做并行。
+# 
+# 
+# 3，Scaled-Dot Product Attention为什么要除以$\sqrt{d_k}$?
+# 
+# 为了避免$d_k$变得很大时softmax函数的梯度趋于0。假设Q和K中的取出的两个向量$q$和$k$的每个元素值都是正态随机分布，数学上可以证明两个独立的正态随机变量的积依然是一个正态随机变量，那么两个向量做点积，会得到$d_k$个正态随机变量的和，数学上$d_k$个正态随机变量的和依然是一个正态随机变量，其方差是原来的$d_k$倍，标准差是原来的$\sqrt{d_k}$倍。如果不做scale, 当$d_k$很大时，求得的$QK^T$元素的绝对值容易很大，导致落在softmax的极端区域(趋于0或者1)，极端区域softmax函数的梯度值趋于0，不利于模型学习。除以$\sqrt{d_k}$，恰好做了归一，不受$d_k$变化影响。
+# 
+# 
+# 4，MultiHeadAttention的参数数量和head数量有何关系?
+# 
+# MultiHeadAttention的参数数量和head数量无关。多头注意力的参数来自对QKV的三个变换矩阵以及多头结果concat后的输出变换矩阵。假设嵌入向量的长度是d_model, 一共有h个head. 对每个head，$W_{i}^{Q},W_{i}^{K},W_{i}^{V}$ 这三个变换矩阵的尺寸都是 d_model×(d_model/h)，所以h个head总的参数数量就是3×d_model×(d_model/h)×h = 3×d_model×d_model。它们的输出向量长度都变成 d_model/h，经过attention作用后向量长度保持，h个head的输出拼接到一起后向量长度还是d_model，所以最后输出变换矩阵的尺寸是d_model×d_model。因此，MultiHeadAttention的参数数量为 4×d_model×d_model，和head数量无关。
+# 
+# 
+# 5，Transformer有什么缺点？
+# 
+# Transformer主要的缺点有两个，一个是注意力机制相对序列长度的复杂度是O(n^2)，第二个是对位置信息的。
+# 第一，Transformer在用Attention机制做序列特征融合的时候，每两个单词之间都要计算点积获得注意力得分，这个计算复杂度和序列的长度平方成正比，对于一些特别长的序列，可能存在着性能瓶颈，有一些针对这个问题的改进方案如Linformer。
+# 第二个是Transformer通过引入注意力机制两两位置做点乘来融合序列特征，而不是像循环神经网络那样由先到后地处理序列中的数据，导致丢失了单词之间的位置信息关系，通过在输入中引入正余弦函数构造的位置编码PositionEncoding一定程度上补充了位置信息，但还是不如循环神经网络那样自然和高效。
+# 
+# 
+# 
+# 
+# 
+# ==================================================
+
+# CELL 27: Code
+import torch 
+from torch import nn 
+
+#验证MultiheadAttention和head数量无关
+inputs = torch.randn(8,200,64) #batch_size, seq_length, features
+
+attention_h8 = nn.MultiheadAttention(
+    embed_dim = 64,
+    num_heads = 8,
+    bias=True,
+    batch_first=True
+)
+
+attention_h16 = nn.MultiheadAttention(
+    embed_dim = 64,
+    num_heads = 16,
+    bias=True,
+    batch_first=True
+)
+
+
+out_h8 = attention_h8(inputs,inputs,inputs)
+out_h16 = attention_h16(inputs,inputs,inputs)
+
+from torchkeras import summary 
+summary(attention_h8,input_data_args=(inputs,inputs,inputs));
+
+summary(attention_h16,input_data_args=(inputs,inputs,inputs));
+
+
+# CELL 28: Code
+import torch 
+from torch import nn 
+from copy import deepcopy
+
+#多头注意力的一种简洁实现
+
+class ScaledDotProductAttention(nn.Module):
+    "Compute 'Scaled Dot Product Attention'"
+    def __init__(self):
+        super(ScaledDotProductAttention, self).__init__()
+
+    def forward(self,query, key, value, mask=None, dropout=None):
+        d_k = query.size(-1)
+        scores = query@key.transpose(-2,-1) / d_k**0.5     
+        if mask is not None:
+            scores = scores.masked_fill(mask == 0, -1e20)
+        p_attn = F.softmax(scores, dim = -1)
+        if dropout is not None:
+            p_attn = dropout(p_attn)
+        return p_attn@value, p_attn
+    
+class MultiHeadAttention(nn.Module):
+    def __init__(self, h, d_model, dropout=0.1):
+        "Take in model size and number of heads."
+        super(MultiHeadAttention, self).__init__()
+        assert d_model % h == 0
+        # We assume d_v always equals d_k
+        self.d_k = d_model // h
+        self.h = h
+        self.linears = nn.ModuleList([deepcopy(nn.Linear(d_model, d_model)) for _ in range(4)])
+        
+        self.attn = None
+        self.dropout = nn.Dropout(p=dropout)
+        self.attention = ScaledDotProductAttention()
+        
+    def forward(self, query, key, value, mask=None):
+        "Implements Figure 2"
+        if mask is not None:
+            # Same mask applied to all h heads.
+            mask = mask.unsqueeze(1)
+        nbatches = query.size(0)
+        
+        # 1) Do all the linear projections in batch from d_model => h x d_k 
+        query, key, value = \
+            [l(x).view(nbatches, -1, self.h, self.d_k).transpose(1, 2)
+             for l, x in zip(self.linears, (query, key, value))]
+        
+        # 2) Apply attention on all the projected vectors in batch. 
+        x, self.attn = self.attention(query, key, value, mask=mask, 
+                                 dropout=self.dropout)
+        
+        # 3) "Concat" using a view and apply a final linear. 
+        x = x.transpose(1, 2).contiguous() \
+             .view(nbatches, -1, self.h * self.d_k)
+        return self.linears[-1](x)
+    
+
+# ==================================================
+# CELL 31: Markdown
+# ## 五，自定义模型层
+# ==================================================
+
+# ==================================================
+# CELL 32: Markdown
+# 如果Pytorch的内置模型层不能够满足需求，我们也可以通过继承nn.Module基类构建自定义的模型层。
+# 
+# 实际上，pytorch不区分模型和模型层，都是通过继承nn.Module进行构建。
+# 
+# 因此，我们只要继承nn.Module基类并实现forward方法即可自定义模型层。
+# 
+# 下面是Pytorch的nn.Linear层的源码，我们可以仿照它来自定义模型层。
+# ==================================================
+
+# CELL 33: Code
+import torch
+from torch import nn
+import torch.nn.functional as F
+
+class Linear(nn.Module):
+    __constants__ = ['in_features', 'out_features']
+
+    def __init__(self, in_features, out_features, bias=True):
+        super(Linear, self).__init__()
+        self.in_features = in_features
+        self.out_features = out_features
+        self.weight = nn.Parameter(torch.Tensor(out_features, in_features))
+        if bias:
+            self.bias = nn.Parameter(torch.Tensor(out_features))
+        else:
+            self.register_parameter('bias', None)
+        self.reset_parameters()
+
+    def reset_parameters(self):
+        nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
+        if self.bias is not None:
+            fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
+            bound = 1 / math.sqrt(fan_in)
+            nn.init.uniform_(self.bias, -bound, bound)
+
+    def forward(self, input):
+        return F.linear(input, self.weight, self.bias)
+
+    def extra_repr(self):
+        return 'in_features={}, out_features={}, bias={}'.format(
+            self.in_features, self.out_features, self.bias is not None
+        )
+
+# ==================================================
+# CELL 35: Markdown
+# **如果本书对你有所帮助，想鼓励一下作者，记得给本项目加一颗星星star⭐️，并分享给你的朋友们喔😊!**
+# 
+# 如果对本书内容理解上有需要进一步和作者交流的地方，欢迎在公众号"算法美食屋"下留言。作者时间和精力有限，会酌情予以回复。
+# 
+# 也可以在公众号后台回复关键字：**加群**，加入读者交流群和大家讨论。
+# 
+# ![算法美食屋logo.png](https://tva1.sinaimg.cn/large/e6c9d24egy1h41m2zugguj20k00b9q46.jpg)
+# ==================================================
